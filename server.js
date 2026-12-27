@@ -10,7 +10,7 @@ server.on("upgrade", (req, socket, head) => {
   wisp.routeRequest(req, socket, head);
 });
 
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.SERVER_PORT || process.env.PORT || 9573;
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Wisp server listening on port ${PORT}`);
 });
