@@ -1,5 +1,6 @@
 import http from "node:http";
 import net from "node:net";
+import { Duplex } from "node:stream";
 import { SocksClient } from "socks";
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 
@@ -14,12 +15,31 @@ function proxiedConnect(...args) {
   const host = opts?.host;
   const port = Number(opts?.port);
 
-  // Don't proxy local/loopback or the proxy itself
   if (!host || !port || host === PROXY_HOST || host === "127.0.0.1" || host === "localhost") {
     return origCreateConnection.apply(net, args);
   }
 
-  const proxySocket = new net.Socket();
+  let realSocket = null;
+  const pendingWrites = [];
+
+  const stream = new Duplex({
+    read() {},
+    write(chunk, enc, cb) {
+      if (realSocket) return realSocket.write(chunk, enc, cb);
+      pendingWrites.push([chunk, enc, cb]);
+    },
+    final(cb) {
+      if (realSocket) return realSocket.end(cb);
+      pendingWrites.push([null, null, cb]);
+    },
+  });
+
+  stream.setNoDelay = () => stream;
+  stream.setKeepAlive = () => stream;
+  stream.ref = () => stream;
+  stream.unref = () => stream;
+  stream.address = () => ({});
+
   SocksClient.createConnection({
     proxy: {
       host: PROXY_HOST,
@@ -31,16 +51,23 @@ function proxiedConnect(...args) {
     destination: { host, port },
   })
     .then(({ socket }) => {
-      socket.on("data", (d) => proxySocket.push(d));
-      socket.on("end", () => proxySocket.push(null));
-      socket.on("error", (err) => proxySocket.destroy(err));
-      proxySocket._write = (chunk, _enc, cb) => socket.write(chunk, cb);
-      proxySocket._final = (cb) => socket.end(cb);
-      proxySocket.emit("connect");
+      realSocket = socket;
+      for (const [chunk, enc, cb] of pendingWrites) {
+        if (chunk === null) socket.end(cb);
+        else socket.write(chunk, enc, cb);
+      }
+      pendingWrites.length = 0;
+      socket.on("data", (d) => stream.push(d));
+      socket.on("end", () => stream.push(null));
+      socket.on("error", (err) => stream.destroy(err));
+      stream.emit("connect");
     })
-    .catch((err) => proxySocket.destroy(err));
+    .catch((err) => {
+      console.error(`[SOCKS] ${host}:${port} failed:`, err.message);
+      stream.destroy(err);
+    });
 
-  return proxySocket;
+  return stream;
 }
 
 net.createConnection = proxiedConnect;
