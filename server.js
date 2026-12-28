@@ -79,6 +79,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.on("upgrade", (req, socket, head) => {
+  console.log("[WISP] upgrade:", req.url);
   wisp.routeRequest(req, socket, head);
 });
 
