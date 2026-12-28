@@ -6,7 +6,6 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "@mercuryworkshop/wisp-js": "^0.5.4",
-    "socks": "^2.8.3"
+    "@mercuryworkshop/wisp-js": "^0.5.4"
   }
 }
