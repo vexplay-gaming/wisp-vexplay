@@ -2,7 +2,6 @@ import http from "node:http";
 import net from "node:net";
 import { Duplex } from "node:stream";
 import { SocksClient } from "socks";
-import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 
 const PROXY_HOST = "104.239.107.47";
 const PROXY_PORT = 5699;
@@ -72,6 +71,8 @@ function proxiedConnect(...args) {
 
 net.createConnection = proxiedConnect;
 net.connect = proxiedConnect;
+
+const { server: wisp } = await import("@mercuryworkshop/wisp-js/server");
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/plain" });
